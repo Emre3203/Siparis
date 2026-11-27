@@ -602,9 +602,23 @@ function togDel(ci){
   if(!c.delivered){
     c.teslimAy=new Date().toISOString().slice(0,7);
     c.delivered=true;
+    // Teslim anındaki fiyatları kaydet
+    c.snapshot={ciro:0,kar:0,urunler:{}};
+    products.forEach((p,pi)=>{
+      if(c.counts[pi]>0){
+        const sell=sp(ci,pi);
+        const buy=bp(pi);
+        const adet=c.counts[pi];
+        const key=p.name+(p.size?' '+p.size:'');
+        c.snapshot.urunler[key]=(c.snapshot.urunler[key]||0)+adet;
+        c.snapshot.ciro+=sell*adet;
+        c.snapshot.kar+=(sell-buy)*adet;
+      }
+    });
   }else{
     c.teslimAy=null;
     c.delivered=false;
+    c.snapshot=null;
   }
   save();render();
 }
@@ -774,6 +788,8 @@ function renderTeslim(){
   if(done.length===0){tl.innerHTML='<p class="empty">Henüz teslim edilen yok.</p>';tt.style.display='none';return;}
   tl.innerHTML=done.map(c=>{
     const ci=customers.indexOf(c);
+    const ciro=c.snapshot?c.snapshot.ciro:ct(ci);
+    const kar=c.snapshot?c.snapshot.kar:cpr(ci);
     return`<div class="teslim-item">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
         <div>
@@ -782,16 +798,16 @@ function renderTeslim(){
           ${c.teslimAy?`<div style="font-size:0.7rem;color:var(--muted);">${c.teslimAy}</div>`:''}
         </div>
         <div style="text-align:right;">
-          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--accent);">${ct(ci)} €</div>
-          ${!gizliMod?`<div style="font-size:0.72rem;color:var(--profit);">💰 ${cpr(ci).toFixed(0)} €</div>`:''}
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--accent);">${ciro.toFixed(0)} €</div>
+          ${!gizliMod?`<div style="font-size:0.72rem;color:var(--profit);">💰 ${kar.toFixed(0)} €</div>`:''}
         </div>
       </div>
       <div style="font-size:0.8rem;color:var(--muted);">${products.map((p,pi)=>c.counts[pi]>0?p.name+' × '+c.counts[pi]:'').filter(x=>x).join(', ')}</div>
       <button onclick="togDel(${ci})" style="margin-top:9px;width:100%;padding:7px;background:transparent;border:1px solid var(--muted);border-radius:7px;color:var(--muted);font-size:0.78rem;cursor:pointer;">↩ Geri Al</button>
     </div>`;
   }).join('');
-  const doneCiro=done.reduce((s,c)=>s+ct(customers.indexOf(c)),0);
-  const doneKar=done.reduce((s,c)=>s+cpr(customers.indexOf(c)),0);
+  const doneCiro=done.reduce((s,c)=>s+(c.snapshot?c.snapshot.ciro:ct(customers.indexOf(c))),0);
+  const doneKar=done.reduce((s,c)=>s+(c.snapshot?c.snapshot.kar:cpr(customers.indexOf(c))),0);
   tt.style.display='block';
   document.getElementById('teslimCiro').textContent=doneCiro.toFixed(0)+' €';
   document.getElementById('teslimKar').textContent=doneKar.toFixed(0)+' €';
@@ -959,22 +975,32 @@ function render(){
     document.getElementById('gTotal').textContent=bekTop.reduce((s,c)=>{const ci=customers.indexOf(c);return s+ct(ci);},0).toFixed(0)+' €';
     document.getElementById('gProfit').textContent=bekTop.reduce((s,c)=>{const ci=customers.indexOf(c);return s+cpr(ci);},0).toFixed(0)+' €';
 
-    // AYLİK
+    // AYLİK - snapshot kullan, fiyat değişiminden etkilenmesin
     const buAy=new Date().toISOString().slice(0,7);
     const buAyM=customers.filter(c=>c.delivered&&c.teslimAy===buAy);
     const ayBox=document.getElementById('aylikBox');
     if(buAyM.length>0){
       const urunler={};let topCiro=0,topKar=0;
       buAyM.forEach(c=>{
-        const ci=customers.indexOf(c);
-        products.forEach((p,pi)=>{
-          if(c.counts[pi]>0){
-            const key=p.name+(p.size?' '+p.size:'');
-            urunler[key]=(urunler[key]||0)+c.counts[pi];
-            topCiro+=sp(ci,pi)*c.counts[pi];
-            topKar+=(sp(ci,pi)-bp(pi))*c.counts[pi];
-          }
-        });
+        if(c.snapshot){
+          // Snapshot varsa onu kullan
+          Object.entries(c.snapshot.urunler).forEach(([key,adet])=>{
+            urunler[key]=(urunler[key]||0)+adet;
+          });
+          topCiro+=c.snapshot.ciro;
+          topKar+=c.snapshot.kar;
+        } else {
+          // Eski kayıtlar için anlık hesapla
+          const ci=customers.indexOf(c);
+          products.forEach((p,pi)=>{
+            if(c.counts[pi]>0){
+              const key=p.name+(p.size?' '+p.size:'');
+              urunler[key]=(urunler[key]||0)+c.counts[pi];
+              topCiro+=sp(ci,pi)*c.counts[pi];
+              topKar+=(sp(ci,pi)-bp(pi))*c.counts[pi];
+            }
+          });
+        }
       });
       ayBox.style.display='block';
       const ayAd=new Date().toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
