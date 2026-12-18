@@ -601,6 +601,7 @@ function togDel(ci){
   const c=customers[ci];
   if(!c.delivered){
     c.teslimAy=new Date().toISOString().slice(0,7);
+    c.teslimTs=Date.now();
     c.delivered=true;
     // Teslim anındaki fiyatları kaydet
     c.snapshot={ciro:0,kar:0,urunler:{}};
@@ -617,6 +618,7 @@ function togDel(ci){
     });
   }else{
     c.teslimAy=null;
+    c.teslimTs=null;
     c.delivered=false;
     c.snapshot=null;
   }
@@ -666,7 +668,7 @@ function movProd(f,t){
 }
 function resetAll(){
   if(!confirm('Tüm siparişler sıfırlansın mı?'))return;
-  customers.forEach(c=>{c.counts.fill(0);c.delivered=false;c.teslimAy=null;});
+  customers.forEach(c=>{c.counts.fill(0);c.delivered=false;c.teslimAy=null;c.teslimTs=null;});
   save();render();
 }
 
@@ -784,7 +786,7 @@ function renderTeslim(){
   const tl=document.getElementById('teslimList');
   const tt=document.getElementById('teslimTotRow');
   if(!tl)return;
-  const done=customers.filter(c=>c.delivered);
+  const done=customers.filter(c=>c.delivered).sort((a,b)=>(b.teslimTs||0)-(a.teslimTs||0));
   if(done.length===0){tl.innerHTML='<p class="empty">Henüz teslim edilen yok.</p>';tt.style.display='none';return;}
   tl.innerHTML=done.map(c=>{
     const ci=customers.indexOf(c);
@@ -795,7 +797,7 @@ function renderTeslim(){
         <div>
           <div style="font-family:'Bebas Neue',sans-serif;font-size:1.2rem;color:var(--green);">✅ ${c.name}</div>
           ${c.not?`<div style="font-size:0.72rem;color:var(--muted);">${c.not}</div>`:''}
-          ${c.teslimAy?`<div style="font-size:0.7rem;color:var(--muted);">${c.teslimAy}</div>`:''}
+          ${c.teslimTs?`<div style="font-size:0.7rem;color:var(--muted);">🕒 ${new Date(c.teslimTs).toLocaleDateString('tr-TR',{day:'numeric',month:'short'})} ${new Date(c.teslimTs).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}</div>`:(c.teslimAy?`<div style="font-size:0.7rem;color:var(--muted);">${c.teslimAy}</div>`:'')}
         </div>
         <div style="text-align:right;">
           <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--accent);">${ciro.toFixed(0)} €</div>
